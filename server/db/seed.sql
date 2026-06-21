@@ -6,7 +6,8 @@ insert into rails (id, name, description) values
   (gen_random_uuid(), 'CHAPS', 'UK CHAPS'),
   (gen_random_uuid(), 'TARGET2', 'TARGET2'),
   (gen_random_uuid(), 'EBA', 'EBA Clearing'),
-  (gen_random_uuid(), 'SIC', 'Swiss Interbank Clearing');
+  (gen_random_uuid(), 'SIC', 'Swiss Interbank Clearing')
+on conflict (name) do nothing;
 
 -- Insert example message types for CBPR+
 with r as (select id from rails where name='CBPR+' limit 1)
@@ -16,7 +17,8 @@ select r.id, v.name, v.description from r,
     ('pacs.008.001.08','FI to FI Customer Credit Transfer'),
     ('pacs.009.001.08','Financial Institution Credit Transfer'),
     ('pacs.004.001.09','PaymentReturn')
-  ) as v(name, description);
+  ) as v(name, description)
+on conflict (rail_id, name) do nothing;
 
 -- Insert example message types for CHAPS
 with r as (select id from rails where name='CHAPS' limit 1)
@@ -25,16 +27,15 @@ select r.id, v.name, v.description from r,
   (values
     ('pacs.008.001.08','Customer Credit Transfer'),
     ('pacs.002.001.10','PaymentStatusReport')
-  ) as v(name, description);
+  ) as v(name, description)
+on conflict (rail_id, name) do nothing;
 
 -- Create a placeholder admin user (note: prefer Supabase Auth in production)
 insert into users (email, role)
 values ('admin@example.com','admin')
 on conflict (email) do nothing;
 
--- Attach a sample XSD and rules for a single message type (pacs.008.001.08)
--- This uses a lightweight example XSD and a single rule; replace with real artifacts in admin UI
-
+-- Attach a sample XSD and rules for CBPR+ / pacs.008.001.08
 with r as (select id from rails where name='CBPR+' limit 1),
      m as (select id from message_types where name='pacs.008.001.08' and rail_id=(select id from r) limit 1),
      u as (select id from users where email='admin@example.com' limit 1)
@@ -59,10 +60,10 @@ select (select id from r), (select id from m), 1, $$
 $$, null, (select id from u), true
 on conflict do nothing;
 
--- Insert sample rules for the above schema
-with s as (select id from schemas where message_type_id=(select id from message_types where name='pacs.008.001.08') limit 1),
-     r as (select id from rails where name='CBPR+' limit 1),
+-- Insert sample rules for CBPR+ / pacs.008.001.08
+with r as (select id from rails where name='CBPR+' limit 1),
      m as (select id from message_types where name='pacs.008.001.08' and rail_id=(select id from r) limit 1),
+     s as (select id from schemas where message_type_id=(select id from m) and rail_id=(select id from r) limit 1),
      u as (select id from users where email='admin@example.com' limit 1)
 insert into rules (schema_id, rail_id, message_type_id, version, rules_json, created_by, is_active)
 select (select id from s), (select id from r), (select id from m), 1,
